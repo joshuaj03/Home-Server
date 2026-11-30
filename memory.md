@@ -38,11 +38,13 @@ All containers were consolidated from ad-hoc CLI/legacy runs into 4 modular Comp
 
 ## 3. Container Update Automation & Glance One-Click Button
 
-- **Update Script ([scripts/update.sh](scripts/update.sh)):**
+- **Update Script ([scripts/update.sh](scripts/update.sh)) & Host Updater ([scripts/update-host.sh](scripts/update-host.sh)):**
   - Validates Compose syntax (`docker compose config --quiet`).
   - Accepts optional service arguments (`./scripts/update.sh homeassistant`) or updates all stacks with no arguments.
-  - Runs `docker compose pull --ignore-buildable`, `docker compose build --pull` (rebuilds `flask_app`), `docker compose up -d --remove-orphans`, `docker image prune -f`, and `docker builder prune -f --filter "until=24h"`.
-  - Prints container status, `homeserver-updater` / `homeserver-media-sorter` active state, and `df -h /`.
+  - Runs `docker compose pull --ignore-buildable`, `docker compose build --pull` (rebuilds `flask_app`), `docker compose up -d --remove-orphans`, calls `scripts/update-host.sh` (on full updates), `docker image prune -f`, and `docker builder prune -f --filter "until=24h"`.
+  - Prints container status, systemd unit health (`homeserver-*`, `tailscaled`, `stubby`), and `df -h /`.
+  - **Daily Host Network & DNS Timer (`homeserver-host-update.timer` -> `homeserver-host-update.service`):** Runs `scripts/update-host.sh` daily at `04:00 AM` (`OnCalendar=*-*-* 04:00:00`, `Persistent=true`) alongside Watchtower to update `tailscale` / `tailscaled` (`tailscale update --yes`), `stubby`, and `tailscale-archive-keyring` via APT.
+  - **Encrypted DNS Upstream (`stubby` on `127.0.0.1:5053`):** Because `cloudflared >= 2026.2.0` removed `cloudflared proxy-dns`, Pi-hole's encrypted Cloudflare DNS upstream (`127.0.0.1#5053` in `data/pihole/etc-pihole/pihole.toml`) was migrated to `stubby.service` (`/etc/stubby/stubby.yml` using strict DoT to `1.1.1.1` and `1.0.0.1` / `cloudflare-dns.com`), and the unused `cloudflared` service/binary were removed.
 - **Host Updater Backend ([scripts/updater-server.py](scripts/updater-server.py) & [scripts/homeserver-updater.service](scripts/homeserver-updater.service)):**
   - Runs on the host via `systemd` (`User=jake`, `Group=docker`, port `9911`) so recreating the `glance` container during an update does not kill the update script mid-run.
   - Glance `v0.8.4` (`page.js`) loads pages via `innerHTML` and does not execute `<script>` tags inside HTML/extension widgets, so [data/glance/config/basic_start.yml](data/glance/config/basic_start.yml) embeds it cleanly as `type: iframe` (`Container Updates` -> `http://192.168.1.150:9911`).

@@ -17,6 +17,9 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
 
   echo "==> Recreating updated containers..."
   docker compose up -d --remove-orphans
+
+  echo "==> Updating host network & DNS components (Tailscale, Stubby)..."
+  "$(dirname "$0")/update-host.sh"
 else
   echo "==> Pulling latest upstream images for: ${TARGETS[*]}..."
   docker compose pull --ignore-buildable "${TARGETS[@]}"
@@ -35,8 +38,8 @@ docker builder prune -f --filter "until=24h"
 echo "==> Stack status:"
 docker compose ps
 
-echo "==> Host automation services:"
-for unit in homeserver-updater homeserver-media-sorter homeserver-bluetooth-reconnect homeserver-vlc; do
+echo "==> Host automation & network services:"
+for unit in homeserver-updater homeserver-media-sorter homeserver-bluetooth-reconnect homeserver-vlc tailscaled stubby; do
   status="$(systemctl is-active "${unit}.service" 2>/dev/null || true)"
   printf "  %-30s %s\n" "${unit}" "${status:-unknown}"
 done

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run HomeServer Host Network & DNS Updates Daily at 04:00 AM
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+Unit=homeserver-host-update.service
+
+[Install]
+WantedBy=timers.target

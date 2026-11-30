@@ -80,4 +80,3 @@ networks:
   iot_net:
     name: iot_net
     driver: bridge
-

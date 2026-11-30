@@ -1,0 +1,11 @@
+[Unit]
+Description=HomeServer Daily Host Network & DNS Updater (Tailscale, Stubby)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/home/jake/HomeServer
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/bash /home/jake/HomeServer/scripts/update-host.sh

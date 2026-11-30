@@ -37,7 +37,10 @@ This repository contains the Compose orchestration, stack configurations, host s
 │   └── wireplumber/
 │       └── 51-bluez-custom.lua              # WirePlumber SBC profile & zero-suspend rules
 ├── scripts/                                 # Host automation scripts & systemd units
-│   ├── update.sh                            # Validates, pulls, rebuilds, updates & prunes containers
+│   ├── update.sh                            # Validates, pulls, rebuilds, updates & prunes containers + host tools
+│   ├── update-host.sh                       # Updates Tailscale/tailscaled & stubby (Cloudflare DoT)
+│   ├── homeserver-host-update.service       # systemd oneshot unit running update-host.sh
+│   ├── homeserver-host-update.timer         # Daily 04:00 AM systemd timer for host network/DNS updates
 │   ├── updater-server.py                    # Lightweight HTTP API (:9911) for Glance 1-click updates
 │   ├── homeserver-updater.service           # systemd unit for updater-server.py
 │   ├── media-sorter.py                      # Inotify-based Jellyfin media sorter & subtitle downloader
@@ -324,19 +327,26 @@ In modern Home Assistant releases, HTTP reverse-proxy configuration is managed v
 
 ## 9. Container Updates & Maintenance
 
-### 9.1 Automatic Overnight Updates (Watchtower)
+### 9.1 Automatic Overnight Updates (Watchtower & Host Timer)
 Watchtower (`nickfedor/watchtower:latest`) automatically checks upstream registries for all image updates according to `WATCHTOWER_SCHEDULE` (default: 04:00 AM daily). Old dangling images are cleaned automatically.
 *(Note: `flask_app` is excluded from Watchtower because it is built from local source).*
+
+Alongside Watchtower, `homeserver-host-update.timer` runs `scripts/update-host.sh` daily at **04:00 AM** (with `Persistent=true`) to keep host-level network and DNS components up to date:
+- **Tailscale (`tailscale` & `tailscaled`):** Checks/installs stable updates via `tailscale update --yes` and ensures `tailscaled.service` is restarted and active.
+- **Encrypted DNS (`stubby`):** Upgrades `stubby` (and `tailscale-archive-keyring`) via APT and restarts `stubby.service` when updated. *(Pi-hole forwards encrypted DNS to Cloudflare `1.1.1.1`/`1.0.0.1` via `stubby` DoT on `127.0.0.1:5053`, replacing the deprecated `cloudflared proxy-dns` setup.)*
 
 ### 9.2 Manual Command-Line Updates (`scripts/update.sh`)
 Run manual updates anytime from `/home/jake/HomeServer`:
 
 ```bash
-# Update all stacks, rebuild local images, and prune old cache
+# Update all stacks, rebuild local images, update host network/DNS tools, and prune old cache
 ./scripts/update.sh
 
 # Or update only a specific container (e.g. jellyfin or homeassistant)
 ./scripts/update.sh jellyfin
+
+# Or update only host tools (tailscale, tailscaled, stubby)
+./scripts/update-host.sh
 ```
 
 `update.sh` performs the following steps:
@@ -344,8 +354,9 @@ Run manual updates anytime from `/home/jake/HomeServer`:
 2. Pulls updated container images from registries.
 3. Rebuilds locally built images (`flask_app`) with `--pull`.
 4. Restarts and reconciles containers (`docker compose up -d --remove-orphans`).
-5. Prunes dangling images (`docker image prune -f`) and Docker build cache older than 24h.
-6. Displays service statuses, systemd unit health, and root filesystem disk headroom.
+5. When updating all stacks (no target arguments), runs `scripts/update-host.sh` to update `tailscale`/`tailscaled` and `stubby`.
+6. Prunes dangling images (`docker image prune -f`) and Docker build cache older than 24h.
+7. Displays service statuses, systemd unit health, and root filesystem disk headroom.
 
 ### 9.3 1-Click Update from Glance Dashboard
 The Glance homepage features an **Update Stack** widget powered by `homeserver-updater.service` (`scripts/updater-server.py` on port `9911`):
